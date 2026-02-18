@@ -1,0 +1,164 @@
+openapi: 3.0.3
+info:
+  title: WF Worker API
+  description: |
+    REST API for WF Worker service in the task execution flow.
+    WF Worker handles task polling from Temporal, task initialization,
+    progress accumulation, and status reporting back to Temporal.
+  version: 0.0.1
+
+tags:
+  - name: Task Management
+    description: Task execution and progress monitoring operations
+  - name: Health
+    description: Service health monitoring
+
+paths:
+  # Task Completion from Workload Container
+  /tasks/{taskId}/complete:
+    post:
+      summary: Receive task completion
+      description: |
+        Receives final task completion from Workload Container.
+        This corresponds to "WRS->>WFW: Backup completed" in the sequence diagram.
+        WF Worker then reports this to Temporal.
+      operationId: receiveTaskCompletion
+      tags:
+        - Task Management
+      parameters:
+        - name: taskId
+          in: path
+          required: true
+          description: Unique identifier of the task
+          schema:
+            type: string
+            example: "task-backup-123"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TaskCompletionReport'
+      responses:
+        '200':
+          description: Task completion received, will report to Temporal
+        '404':
+          description: Task not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  # Health Check
+  /health:
+    get:
+      summary: Service health check
+      description: Returns the health status of the WF Worker service
+      operationId: healthCheck
+      tags:
+        - Health
+      responses:
+        '200':
+          description: Service is healthy
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+
+components:
+  schemas:
+    TaskCompletionReport:
+      type: object
+      required:
+        - status
+        - completedAt
+      properties:
+        status:
+          type: string
+          description: Final task status
+          enum: [COMPLETED, FAILED, WARNING]
+          example: "COMPLETED"
+        restorePointId:
+          type: string
+          description: Restore point identifier (may be empty for FAILED)
+          example: "rp-456"
+          nullable: true
+        errorMessage:
+          type: string
+          description: Error details for FAILED status
+          example: "Backup failed due to insufficient storage"
+          nullable: true
+        warningMessage:
+          type: string
+          description: Warning details for WARNING status
+          example: "Malware detected in files, backup completed with warnings"
+          nullable: true
+        completedAt:
+          type: string
+          format: date-time
+          description: When the task completed
+          example: "2025-10-02T12:30:00Z"
+
+    HealthResponse:
+      type: object
+      required:
+        - status
+        - timestamp
+      properties:
+        status:
+          type: string
+          description: Service health status
+          enum: [healthy, unhealthy]
+          example: "healthy"
+        timestamp:
+          type: string
+          format: date-time
+          description: Health check timestamp
+          example: "2025-10-02T12:30:00Z"
+        version:
+          type: string
+          description: Service version
+          example: "1.0.0"
+        workerId:
+          type: string
+          description: Worker identifier
+          example: "wf-worker-001"
+        activeTasks:
+          type: integer
+          description: Number of currently active tasks
+          example: 5
+
+    ErrorResponse:
+      type: object
+      required:
+        - error
+        - message
+        - timestamp
+      properties:
+        error:
+          type: string
+          description: Error code
+          example: "INVALID_REQUEST"
+        message:
+          type: string
+          description: Human-readable error message
+          example: "Invalid task parameters provided"
+        details:
+          type: string
+          description: Additional error details
+          example: "Field 'tenantId' is required"
+          nullable: true
+        timestamp:
+          type: string
+          format: date-time
+          description: Error timestamp
+          example: "2025-10-02T12:30:00Z"
+
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+security:
+  - BearerAuth: []

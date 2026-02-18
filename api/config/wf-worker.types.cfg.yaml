@@ -1,0 +1,4 @@
+package: wfworker
+output: ../api/generated/wfworker/types.gen.go
+generate:
+  models: true

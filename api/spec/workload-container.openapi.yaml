@@ -1,0 +1,352 @@
+openapi: 3.0.3
+info:
+  title: Workload Container Service API
+  description: |
+    REST API for Workload Container in the task execution flow.
+    This service handles the actual backup task execution, progress reporting,
+    and item-level completion notifications back to WF Worker.
+    
+    Based on the sequence diagram flow:
+    - Receives task initialization from WF Worker
+    - Executes backup operations on individual items
+    - Reports progress updates to WF Worker
+    - Reports item completions to WF Worker
+    - Reports final task completion to WF Worker
+  version: 0.0.1
+
+tags:
+  - name: Task Execution
+    description: Backup task execution operations
+  - name: Progress Reporting
+    description: Progress and completion reporting operations
+  - name: Health
+    description: Service health monitoring
+
+paths:
+  # Task Execution - Initialize and start backup
+  /tasks/{taskId}/execute:
+    post:
+      summary: Execute backup task
+      description: |
+        Starts execution of a backup task. Called by WF Worker to initiate
+        the actual backup process in the Workload Container.
+        This corresponds to the initialization from WF Worker in the sequence diagram.
+      operationId: executeBackupTask
+      tags:
+        - Task Execution
+      parameters:
+        - name: taskId
+          in: path
+          required: true
+          description: Unique identifier of the task
+          schema:
+            type: string
+            example: "task-backup-123"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BackupTaskExecution'
+      responses:
+        '202':
+          description: Task execution started
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskExecutionResponse'
+        '400':
+          description: Invalid backup parameters
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /tasks/{taskId}/cancel:
+    post:
+      summary: Cancel backup task
+      description: |
+        Cancels an ongoing backup task execution.
+      operationId: cancelBackupTask
+      tags:
+        - Task Execution
+      parameters:
+        - name: taskId
+          in: path
+          required: true
+          description: Unique identifier of the task
+          schema:
+            type: string
+            example: "task-backup-123"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason:
+                  type: string
+                  description: Reason for cancellation
+                  example: "User requested cancellation"
+      responses:
+        '200':
+          description: Task cancellation initiated
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  cancelled:
+                    type: boolean
+                    example: true
+                  taskId:
+                    type: string
+                    example: "task-backup-123"
+        '404':
+          description: Task not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  # Status and Monitoring
+  /tasks/{taskId}/status:
+    get:
+      summary: Get current task status
+      description: |
+        Retrieves the current status of a backup task execution.
+      operationId: getTaskStatus
+      tags:
+        - Progress Reporting
+      parameters:
+        - name: taskId
+          in: path
+          required: true
+          description: Unique identifier of the task
+          schema:
+            type: string
+            example: "task-backup-123"
+      responses:
+        '200':
+          description: Current task status
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskStatusResponse'
+        '404':
+          description: Task not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  # Health Check
+  /health:
+    get:
+      summary: Service health check
+      description: Returns the health status of the Workload Container
+      operationId: healthCheck
+      tags:
+        - Health
+      responses:
+        '200':
+          description: Service is healthy
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+
+components:
+  schemas:
+    BackupTaskExecution:
+      type: object
+      required:
+        - tenantId
+        - backupTask
+      properties:
+        tenantId:
+          type: string
+          description: Tenant identifier
+          example: "tenant-456"
+        backupTask:
+          $ref: '#/components/schemas/BackupTask'
+
+    BackupTask:
+      type: object
+      required:
+        - resourceId
+        - backupSessionId
+      properties:
+        resourceId:
+          type: string
+          description: Resource to backup
+          example: "vm-789"
+        backupSessionId:
+          type: string
+          description: Backup session identifier
+          example: "session-abc123"
+        backupOptions:
+          type: string
+          description: Backup options as JSON string (parsed by WRS)
+          example: '{"compression": true, "encryption": "AES256", "excludePatterns": ["*.tmp", "*.log"]}'
+
+    TaskExecutionResponse:
+      type: object
+      required:
+        - started
+        - backupDefinitionId
+      properties:
+        started:
+          type: boolean
+          description: Whether execution started successfully
+          example: true
+        backupDefinitionId:
+          type: string
+          description: Backup definition identifier generated by WRS
+          example: "def-123"
+        estimatedDuration:
+          type: string
+          description: Estimated task duration
+          example: "PT30M"
+        estimatedItems:
+          type: integer
+          description: Estimated number of items to backup
+          example: 150
+
+    TaskStatusResponse:
+      type: object
+      required:
+        - taskId
+        - status
+        - totalItems
+        - completedItems
+      properties:
+        taskId:
+          type: string
+          description: Task identifier
+          example: "task-backup-123"
+        status:
+          type: string
+          description: Current task status
+          enum: [INIT, RUNNING, COMPLETED, FAILED, WARNING]
+          example: "RUNNING"
+        backupDefinitionId:
+          type: string
+          description: Backup definition identifier
+          example: "def-123"
+        restorePointId:
+          type: string
+          description: Restore point identifier
+          example: "rp-456"
+          nullable: true
+        totalItems:
+          type: integer
+          description: Total number of items to process
+          example: 150
+        completedItems:
+          type: integer
+          description: Number of completed items
+          example: 45
+        failedItems:
+          type: integer
+          description: Number of failed items
+          example: 2
+        currentItem:
+          type: string
+          description: Currently processing item
+          example: "file-67"
+        progressPercentage:
+          type: number
+          format: float
+          description: Overall progress percentage
+          example: 30.0
+        estimatedTimeRemaining:
+          type: string
+          description: Estimated time remaining
+          example: "PT20M"
+        lastUpdated:
+          type: string
+          format: date-time
+          description: Last status update timestamp
+          example: "2025-10-02T12:30:00Z"
+
+    HealthResponse:
+      type: object
+      required:
+        - status
+        - timestamp
+      properties:
+        status:
+          type: string
+          description: Service health status
+          enum: [healthy, unhealthy, degraded]
+          example: "healthy"
+        timestamp:
+          type: string
+          format: date-time
+          description: Health check timestamp
+          example: "2025-10-02T12:30:00Z"
+        version:
+          type: string
+          description: Service version
+          example: "1.0.0"
+        activeTasksCount:
+          type: integer
+          description: Number of currently active tasks
+          example: 5
+        totalCapacity:
+          type: integer
+          description: Maximum concurrent tasks supported
+          example: 50
+        storageHealth:
+          type: string
+          description: Storage backend health status
+          enum: [healthy, degraded, unavailable]
+          example: "healthy"
+
+    ErrorResponse:
+      type: object
+      required:
+        - error
+        - message
+        - timestamp
+      properties:
+        error:
+          type: string
+          description: Error code
+          example: "BACKUP_FAILED"
+        message:
+          type: string
+          description: Human-readable error message
+          example: "Backup operation failed due to network timeout"
+        details:
+          type: string
+          description: Additional error details
+          example: "Connection to storage backend timed out after 30 seconds"
+          nullable: true
+        timestamp:
+          type: string
+          format: date-time
+          description: Error timestamp
+          example: "2025-10-02T12:30:00Z"
+        taskId:
+          type: string
+          description: Related task identifier
+          example: "task-backup-123"
+          nullable: true
+
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+security:
+  - BearerAuth: []

@@ -1,0 +1,6 @@
+package: wfworker
+output: ../api/generated/wfworker/server.gen.go
+generate:
+  gorilla-server: true
+  strict-server: true
+  embedded-spec: true

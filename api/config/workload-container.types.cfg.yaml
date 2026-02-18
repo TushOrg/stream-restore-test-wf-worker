@@ -1,0 +1,4 @@
+package: workloadcontainer
+output: ../api/generated/workloadcontainer/types.gen.go
+generate:
+  models: true

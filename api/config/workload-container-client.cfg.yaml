@@ -1,0 +1,6 @@
+package: workloadcontainer
+output: ../api/generated/workloadcontainer/client.gen.go
+generate:
+  client: true
+output-options:
+  client-type-name: RESTClient
