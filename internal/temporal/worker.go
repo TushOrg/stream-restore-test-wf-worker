@@ -29,6 +29,7 @@ type Worker struct {
 // NewWorker creates a new Temporal worker.
 func NewWorker(ctx context.Context, workload string) (*Worker, error) {
 	temporalCli, err := GetTemporalClient(ctx, workload)
+	clog.Ctx(ctx).Infof("Inside NewWorker ...")
 	if err != nil {
 		clog.CtxErr(ctx, err).Error("failed to get temporal client")
 		return nil, err
